@@ -39,7 +39,7 @@ python compressor.py --input_dir ./dickens --batch_size 512 --gpu_id 0 --prefix 
 ```
 and the compressed file would be `dickens_64_256_4096_bs512_1_seq8.compressed.combined`.
 
-The same run then decompresses that file again (there is no separate decompression command) and writes the decoded text to `tttdecompressed_out`. It leaves the per-batch streams in `dickens_64_256_4096_bs512_1_seq8_temp`; remove that directory before running the same configuration again.
+The same run then decompresses that file again and writes the decompressed bytes to `tttdecompressed_out`. It leaves the per-batch streams in `dickens_64_256_4096_bs512_1_seq8_temp`; remove that directory before running the same configuration again.
 
 ### CPU smoke test
 
@@ -49,4 +49,4 @@ The same run then decompresses that file again (there is no separate decompressi
 python test_cpu_smoke.py
 ```
 
-This compresses and decompresses the first 2 KB of `dickens` with a small model on CPU and checks that the decoded output matches the input.
+This compresses and decompresses a 2 KB prefix of `dickens` and an input containing all 256 byte values with a small model on CPU, and checks that each decompressed output is byte-identical to its input.

@@ -123,9 +123,8 @@ def decode(temp_dir, compressed_file, FLAGS, len_series, last):
       print(train_index, ":", train_loss.item()/np.log(2))
   
     
-  out = open('tttdecompressed_out', 'w')
-  for i in range(len(series_2d)):
-    out.write(utils.decode_tokens(series_2d[i]))
+  out = open('tttdecompressed_out', 'wb')
+  out.write(series_2d.astype(np.uint8).tobytes())
   
   
   for i in range(bs):
@@ -143,11 +142,12 @@ def decode(temp_dir, compressed_file, FLAGS, len_series, last):
       series[j] = dec.read(cumul, FLAGS.vocab_size)
   
     print("Last decode part don't need inference.")
-    out.write(utils.decode_tokens(series))
+    out.write(series.astype(np.uint8).tobytes())
     print(utils.decode_tokens(series))
     bitin.close()
     f.close()
-    return
+
+  out.close()
  
 
 def encode(temp_dir, compressed_file, FLAGS, series, train_data, last_train_data):
