@@ -14,6 +14,12 @@ cudnn 7605
 pytorch==1.7.0
 numpy==1.18.5
 
+The Python packages the code imports (PyTorch, NumPy older than 1.23, absl-py) are listed in `requirements.txt`:
+
+```
+pip install -r requirements.txt
+```
+
 ### Usage
 
 ```
@@ -25,10 +31,22 @@ cd data
 
 Then download dataset from https://drive.google.com/file/d/18qvfbeeOwD1Fejq9XtgAJwYoXjSV8UaC/view?usp=sharing and put it into  `\data`.
 Then do
-`tar zcxf compression_data.tar.gz`
+`tar zxf compression_data.tar.gz`
 
 To compress data, e.g. file named 'dickens' which is already provided in this repository
 ```
 python compressor.py --input_dir ./dickens --batch_size 512 --gpu_id 0 --prefix dickens --hidden_dim 256 --ffn_dim 4096 --seq_len 8 --learning_rate 1e-3 --vocab_dim 64
 ```
-and the compressed file would be dickens_64_256_4096_bs512_random_seq32.compress.combined
+and the compressed file would be `dickens_64_256_4096_bs512_1_seq8.compressed.combined`.
+
+The same run then decompresses that file again (there is no separate decompression command) and writes the decoded text to `tttdecompressed_out`. It leaves the per-batch streams in `dickens_64_256_4096_bs512_1_seq8_temp`; remove that directory before running the same configuration again.
+
+### CPU smoke test
+
+`compressor.py` needs a CUDA GPU. To check an installation without one:
+
+```
+python test_cpu_smoke.py
+```
+
+This compresses and decompresses the first 2 KB of `dickens` with a small model on CPU and checks that the decoded output matches the input.

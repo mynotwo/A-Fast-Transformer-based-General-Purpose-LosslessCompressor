@@ -1,0 +1,10 @@
+# Paper environment (see README): torch==1.7.0, numpy==1.18.5 on CUDA 11.1.
+# test_cpu_smoke.py was run with
+#   Python 3.8,  torch 1.7.0,  numpy 1.18.5, absl-py 2.3.1
+#   Python 3.10, torch 2.2.2,  numpy 1.22.4, absl-py 2.5.1
+#   Python 3.10, torch 2.14.1, numpy 1.22.4, absl-py 2.5.1
+torch>=1.7.0
+# arithmeticcoding_fast.py calls np.asscalar, which numpy 1.23 removed.
+# numpy<1.23 has no wheels for Python 3.11 or newer.
+numpy<1.23
+absl-py

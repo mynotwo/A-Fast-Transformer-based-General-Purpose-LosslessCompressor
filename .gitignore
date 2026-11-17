@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+
+# Dataset directory from the README
+data/
+
+# Outputs of compressor.py
+*_temp/
+*.compressed.combined
+tttdecompressed_out
