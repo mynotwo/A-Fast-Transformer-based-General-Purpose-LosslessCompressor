@@ -56,3 +56,7 @@ This compresses and decompresses a 2 KB prefix of `dickens`, an input containing
 - One run of `compressor.py` both compresses and decompresses; there is no separate decompression command.
 - The compressed stream depends on the exact PyTorch build and the hardware: the same input gives different `.combined` bytes under different builds, so a `.combined` file decodes only in the environment that wrote it.
 - An input has a batch-aligned length when its length minus `seq_len * (hidden_dim // vocab_dim)` is a multiple of `batch_size`. Files with a batch-aligned length compressed by earlier versions of this code do not contain their final bytes: those versions did not encode the last `seq_len * (hidden_dim // vocab_dim)` bytes, which cannot be recovered from the `.combined` file.
+
+### License
+
+The code in this repository is licensed under the Apache License, Version 2.0; see `LICENSE`. `numerator_and_denominator.py` keeps its Google Research Apache-2.0 header. `arithmeticcoding_fast.py` is Project Nayuki's reference arithmetic coding (https://www.nayuki.io/page/reference-arithmetic-coding) and keeps its own header, "Copyright (c) Project Nayuki".
