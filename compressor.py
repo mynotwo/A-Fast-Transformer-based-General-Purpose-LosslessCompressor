@@ -131,21 +131,20 @@ def decode(temp_dir, compressed_file, FLAGS, len_series, last):
     bitin[i].close()
     f[i].close()
 
-  if last:
-    series = np.zeros(last, dtype = np.uint8).astype('int')
-    f = open(temp_dir+"/"+compressed_file+'.last','rb')
-    bitin = arithmeticcoding_fast.BitInputStream(f)
-    dec = arithmeticcoding_fast.ArithmeticDecoder(32, bitin)
-    cumul = uniform_cumul(FLAGS.vocab_size)
+  series = np.zeros(last, dtype = np.uint8).astype('int')
+  f = open(temp_dir+"/"+compressed_file+'.last','rb')
+  bitin = arithmeticcoding_fast.BitInputStream(f)
+  dec = arithmeticcoding_fast.ArithmeticDecoder(32, bitin)
+  cumul = uniform_cumul(FLAGS.vocab_size)
 
-    for j in range(last):
-      series[j] = dec.read(cumul, FLAGS.vocab_size)
-  
-    print("Last decode part don't need inference.")
-    out.write(series.astype(np.uint8).tobytes())
-    print(utils.decode_tokens(series))
-    bitin.close()
-    f.close()
+  for j in range(last):
+    series[j] = dec.read(cumul, FLAGS.vocab_size)
+
+  print("Last decode part don't need inference.")
+  out.write(series.astype(np.uint8).tobytes())
+  print(utils.decode_tokens(series))
+  bitin.close()
+  f.close()
 
   out.close()
  
@@ -199,20 +198,19 @@ def encode(temp_dir, compressed_file, FLAGS, series, train_data, last_train_data
     bitout[i].close()
     f[i].close()
 
-  if last_train_data is not None:
-    print("last series")
-    f = open(temp_dir+"/"+compressed_file+'.last','wb')
-    bitout = arithmeticcoding_fast.BitOutputStream(f)
-    enc = arithmeticcoding_fast.ArithmeticEncoder(32, bitout)
-    cumul = uniform_cumul(FLAGS.vocab_size)
-  
-    for j in range(len(last_train_data)):
-      enc.write(cumul, last_train_data[j])
-    print("Last encode part don't need inference.")
-  
-    enc.finish()
-    bitout.close()
-    f.close()
+  print("last series")
+  f = open(temp_dir+"/"+compressed_file+'.last','wb')
+  bitout = arithmeticcoding_fast.BitOutputStream(f)
+  enc = arithmeticcoding_fast.ArithmeticEncoder(32, bitout)
+  cumul = uniform_cumul(FLAGS.vocab_size)
+
+  for j in range(len(last_train_data)):
+    enc.write(cumul, last_train_data[j])
+  print("Last encode part don't need inference.")
+
+  enc.finish()
+  bitout.close()
+  f.close()
   
   return
     
@@ -279,20 +277,18 @@ def main(_):
     series = np.fromstring(fp.read(), dtype=np.uint8)
   train_data = strided_app(series, FLAGS.seq_len+1, 1)
   
+  # The batch_size streams cover the first l bytes. The rest, between seq_len and
+  # seq_len + batch_size - 1 bytes, is coded with uniform probabilities into '.last'.
   total_length = len(train_data)
-  if total_length % FLAGS.batch_size == 0:
-    encode(temp_dir, compressed_file, FLAGS, series, train_data, None)
-  else:
-    l = total_length // FLAGS.batch_size * FLAGS.batch_size
-    encode(temp_dir, compressed_file, FLAGS, series[:l+FLAGS.seq_len], train_data[:l], series[l:])
+  l = total_length // FLAGS.batch_size * FLAGS.batch_size
+  encode(temp_dir, compressed_file, FLAGS, series[:l+FLAGS.seq_len], train_data[:l], series[l:])
   
   #Combined compressed results
   f = open(compressed_file+'.combined','wb')
   for i in range(FLAGS.batch_size):
     append_stream(f, temp_dir+'/'+compressed_file+'.'+str(i))
   
-  if total_length % FLAGS.batch_size != 0:
-    append_stream(f, temp_dir+'/'+compressed_file+'.last')
+  append_stream(f, temp_dir+'/'+compressed_file+'.last')
   f.close()
   
   print(dir_size(temp_dir)/(1024*1024))
@@ -312,12 +308,10 @@ def main(_):
   extract_stream(f, temp_dir+'/'+compressed_file+'.last')
   f.close()
   
+  # Same split as on the encode side: len_series - l bytes are in '.last'.
   len_series = len(series)
-  if (len_series-FLAGS.seq_len) % FLAGS.batch_size == 0:
-    decode(temp_dir, compressed_file, FLAGS, len_series, 0)
-  else:
-    last_length = (len_series - FLAGS.seq_len) % FLAGS.batch_size + FLAGS.seq_len
-    decode(temp_dir, compressed_file, FLAGS, len_series, last_length)
+  last_length = (len_series - FLAGS.seq_len) % FLAGS.batch_size + FLAGS.seq_len
+  decode(temp_dir, compressed_file, FLAGS, len_series, last_length)
   
 
 if __name__ == '__main__':

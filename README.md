@@ -49,4 +49,8 @@ The same run then decompresses that file again and writes the decompressed bytes
 python test_cpu_smoke.py
 ```
 
-This compresses and decompresses a 2 KB prefix of `dickens` and an input containing all 256 byte values with a small model on CPU, and checks that each decompressed output is byte-identical to its input.
+This compresses and decompresses a 2 KB prefix of `dickens`, an input containing all 256 byte values and an input with a batch-aligned length with a small model on CPU, and checks that each decompressed output is byte-identical to its input.
+
+### Limitations
+
+- An input has a batch-aligned length when its length minus `seq_len * (hidden_dim // vocab_dim)` is a multiple of `batch_size`. Files with a batch-aligned length compressed by earlier versions of this code do not contain their final bytes: those versions did not encode the last `seq_len * (hidden_dim // vocab_dim)` bytes, which cannot be recovered from the `.combined` file.

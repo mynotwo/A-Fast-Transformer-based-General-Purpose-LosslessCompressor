@@ -73,6 +73,17 @@ class CpuSmokeTest(unittest.TestCase):
     _, decompressed = _run_compressor(data)
     self.assertEqual(decompressed, data)
 
+  def test_batch_aligned_length(self):
+    # (816 - SEQ_LEN) % BATCH_SIZE == 0: the input splits into full batches.
+    # The two inputs differ only in their last SEQ_LEN bytes.
+    data = _read_dickens(816)
+    other = data[:-SEQ_LEN] + bytes(range(200, 200 + SEQ_LEN))
+    compressed, decompressed = _run_compressor(data)
+    other_compressed, other_decompressed = _run_compressor(other)
+    self.assertEqual(decompressed, data)
+    self.assertEqual(other_decompressed, other)
+    self.assertNotEqual(compressed, other_compressed)
+
 
 if __name__ == '__main__':
   unittest.main()
