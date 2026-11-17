@@ -2,15 +2,7 @@
 
 import numpy as np
 import torch
-import time
 import numerator_and_denominator as num_and_den
-
-
-def valid_feature_type(feature_type):
-  bool1 = feature_type in ['relu', 'elu+1', 'sqr', 'favor+']
-  bool2 = feature_type.startswith('favor+') and feature_type.split(
-      '_')[1].isdigit()
-  return bool1 or bool2
 
 
 class SLiMPerformer(torch.nn.Module):
