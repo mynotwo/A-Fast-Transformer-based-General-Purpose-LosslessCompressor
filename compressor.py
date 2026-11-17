@@ -1,12 +1,7 @@
-import collections
-import gzip
 import os
-import time
-import utils
 import struct
 from absl import app
 from absl import flags
-from absl import logging
 import shutil
 
 import numpy as np
@@ -53,13 +48,35 @@ flags.DEFINE_string('input_dir', 'aaa', 'input data dir')
 flags.DEFINE_string('prefix', 'text8', 'output dir')
 
 
+def uniform_cumul(vocab_size):
+  # Cumulative frequency table of the uniform distribution, for symbols coded without the model.
+  prob = np.ones(vocab_size)/vocab_size
+  cumul = np.zeros(vocab_size+1, dtype = np.uint64)
+  cumul[1:] = np.cumsum(prob*10000000 + 1)
+  return cumul
+
+
+def build_model_and_optimizer(FLAGS):
+  model = compress_model.SLiMPerformer(FLAGS.vocab_size, FLAGS.vocab_dim, FLAGS.hidden_dim,
+                                             FLAGS.n_layers, FLAGS.ffn_dim,
+                                             FLAGS.n_heads, FLAGS.feature_type, FLAGS.compute_type).cuda()
+  print(model)
+  optimizer = torch.optim.Adam(model.parameters(), lr=FLAGS.learning_rate, weight_decay=FLAGS.weight_decay, betas=(.9, .999))
+  return model, optimizer
+
+
+def dir_size(path):
+  size = 0
+  for name in os.listdir(path):
+    size += os.path.getsize(path+"/"+name)
+  return size
+
+
 def decode(temp_dir, compressed_file, FLAGS, len_series, last):
   
   bs = FLAGS.batch_size
 
   iter_num = (len_series - FLAGS.seq_len) // FLAGS.batch_size
-  
-  ind = np.array(range(bs))*iter_num
   print(iter_num - FLAGS.seq_len)
   series_2d = np.zeros((bs,iter_num), dtype = np.uint8).astype('int')
 
@@ -67,9 +84,7 @@ def decode(temp_dir, compressed_file, FLAGS, len_series, last):
   bitin = [arithmeticcoding_fast.BitInputStream(f[i]) for i in range(bs)]
   dec = [arithmeticcoding_fast.ArithmeticDecoder(32, bitin[i]) for i in range(bs)]
 
-  prob = np.ones(FLAGS.vocab_size)/FLAGS.vocab_size
-  cumul = np.zeros(FLAGS.vocab_size+1, dtype = np.uint64)
-  cumul[1:] = np.cumsum(prob*10000000 + 1)
+  cumul = uniform_cumul(FLAGS.vocab_size)
 
   # Decode first K symbols in each stream with uniform probabilities
   for i in range(bs):
@@ -82,12 +97,8 @@ def decode(temp_dir, compressed_file, FLAGS, len_series, last):
   np.random.seed(FLAGS.random_seed)
   torch.manual_seed(FLAGS.random_seed)
 
-  model = compress_model.SLiMPerformer(FLAGS.vocab_size, FLAGS.vocab_dim, FLAGS.hidden_dim,FLAGS.n_layers, FLAGS.ffn_dim,FLAGS.n_heads, FLAGS.feature_type, FLAGS.compute_type).cuda()
-  print(model)
+  model, optimizer = build_model_and_optimizer(FLAGS)
 
-  optimizer = torch.optim.Adam(model.parameters(), lr=FLAGS.learning_rate, weight_decay=FLAGS.weight_decay, betas=(.9, .999))
-
-  training_start = time.time()
   for train_index in range(iter_num-FLAGS.seq_len):
     model.train()
     train_batch = torch.LongTensor(series_2d[:, train_index:train_index + FLAGS.seq_len]).cuda()
@@ -126,9 +137,7 @@ def decode(temp_dir, compressed_file, FLAGS, len_series, last):
     f = open(temp_dir+"/"+compressed_file+'.last','rb')
     bitin = arithmeticcoding_fast.BitInputStream(f)
     dec = arithmeticcoding_fast.ArithmeticDecoder(32, bitin)
-    prob = np.ones(FLAGS.vocab_size)/FLAGS.vocab_size
-    cumul = np.zeros(FLAGS.vocab_size+1, dtype=np.uint64)
-    cumul[1:] = np.cumsum(prob*10000000 + 1)
+    cumul = uniform_cumul(FLAGS.vocab_size)
 
     for j in range(last):
       series[j] = dec.read(cumul, FLAGS.vocab_size)
@@ -149,9 +158,7 @@ def encode(temp_dir, compressed_file, FLAGS, series, train_data, last_train_data
   bitout = [arithmeticcoding_fast.BitOutputStream(f[i]) for i in range(bs)]
   enc = [arithmeticcoding_fast.ArithmeticEncoder(32, bitout[i]) for i in range(bs)]
   
-  prob = np.ones(FLAGS.vocab_size)/FLAGS.vocab_size
-  cumul = np.zeros(FLAGS.vocab_size+1, dtype=np.uint64)
-  cumul[1:] = np.cumsum(prob*10000000 + 1)
+  cumul = uniform_cumul(FLAGS.vocab_size)
   
   iter_num = len(train_data) // FLAGS.batch_size
   ind = np.array(range(bs))*iter_num
@@ -163,11 +170,7 @@ def encode(temp_dir, compressed_file, FLAGS, series, train_data, last_train_data
   
   cumul_batch = np.zeros((bs, FLAGS.vocab_size+1), dtype = np.uint64)
 
-  model = compress_model.SLiMPerformer(FLAGS.vocab_size, FLAGS.vocab_dim, FLAGS.hidden_dim,
-                                             FLAGS.n_layers, FLAGS.ffn_dim,
-                                             FLAGS.n_heads, FLAGS.feature_type, FLAGS.compute_type).cuda()
-  print(model)
-  optimizer = torch.optim.Adam(model.parameters(), lr=FLAGS.learning_rate, weight_decay=FLAGS.weight_decay, betas=(.9, .999))
+  model, optimizer = build_model_and_optimizer(FLAGS)
   print(iter_num)
   for train_index in range(iter_num):
     model.train()
@@ -189,10 +192,7 @@ def encode(temp_dir, compressed_file, FLAGS, series, train_data, last_train_data
     
     ind += 1
     if train_index % FLAGS.print_step == 0:
-      size = 0
-      for cf in os.listdir(temp_dir):
-        size += os.path.getsize(temp_dir+"/"+cf)
-      print(train_index, ":", train_loss.item()/np.log(2), "size:", size/(1024*1024))
+      print(train_index, ":", train_loss.item()/np.log(2), "size:", dir_size(temp_dir)/(1024*1024))
   
   for i in range(bs):
     enc[i].finish()
@@ -204,9 +204,7 @@ def encode(temp_dir, compressed_file, FLAGS, series, train_data, last_train_data
     f = open(temp_dir+"/"+compressed_file+'.last','wb')
     bitout = arithmeticcoding_fast.BitOutputStream(f)
     enc = arithmeticcoding_fast.ArithmeticEncoder(32, bitout)
-    prob = np.ones(FLAGS.vocab_size)/FLAGS.vocab_size
-    cumul = np.zeros(FLAGS.vocab_size+1, dtype=np.uint64)
-    cumul[1:] = np.cumsum(prob*10000000 + 1)
+    cumul = uniform_cumul(FLAGS.vocab_size)
   
     for j in range(len(last_train_data)):
       enc.write(cumul, last_train_data[j])
@@ -239,6 +237,23 @@ def var_int_decode(f):
         shift <<= 7
         byte_str_len += shift
     return byte_str_len
+
+def append_stream(f, stream_file):
+  # Append one arithmetic-coded stream to the combined file, prefixed with its length.
+  f_in = open(stream_file,'rb')
+  byte_str = f_in.read()
+  byte_str_len = len(byte_str)
+  var_int_encode(byte_str_len, f)
+  f.write(byte_str)
+  f_in.close()
+
+def extract_stream(f, stream_file):
+  # Inverse of append_stream: copy the next length-prefixed stream out of the combined file.
+  f_out = open(stream_file,'wb')
+  byte_str_len = var_int_decode(f)
+  byte_str = f.read(byte_str_len)
+  f_out.write(byte_str)
+  f_out.close()
 
 def main(_):
 
@@ -274,27 +289,13 @@ def main(_):
   #Combined compressed results
   f = open(compressed_file+'.combined','wb')
   for i in range(FLAGS.batch_size):
-    f_in = open(temp_dir+'/'+compressed_file+'.'+str(i),'rb')
-    byte_str = f_in.read()
-    byte_str_len = len(byte_str)
-    var_int_encode(byte_str_len, f)
-    f.write(byte_str)
-    f_in.close()
+    append_stream(f, temp_dir+'/'+compressed_file+'.'+str(i))
   
   if total_length % FLAGS.batch_size != 0:
-    f_in = open(temp_dir+'/'+compressed_file+'.last','rb')
-    byte_str = f_in.read()
-    byte_str_len = len(byte_str)
-    var_int_encode(byte_str_len, f)
-    f.write(byte_str)
-    f_in.close()
+    append_stream(f, temp_dir+'/'+compressed_file+'.last')
   f.close()
   
-  total = 0
-  for ff in os.listdir(temp_dir):
-    total += os.path.getsize(temp_dir+'/'+ff)
-  
-  print(total/(1024*1024))
+  print(dir_size(temp_dir)/(1024*1024))
   
   #Remove temp file
   shutil.rmtree(temp_dir)
@@ -305,19 +306,10 @@ def main(_):
   #Split compressed file
   
   f = open(compressed_file+'.combined','rb')
-  len_series = len(series) 
   for i in range(FLAGS.batch_size):
-    f_out = open(temp_dir+'/'+compressed_file+'.'+str(i),'wb')
-    byte_str_len = var_int_decode(f)
-    byte_str = f.read(byte_str_len)
-    f_out.write(byte_str)
-    f_out.close()
+    extract_stream(f, temp_dir+'/'+compressed_file+'.'+str(i))
   
-  f_out = open(temp_dir+'/'+compressed_file+'.last','wb')
-  byte_str_len = var_int_decode(f)
-  byte_str = f.read(byte_str_len)
-  f_out.write(byte_str)
-  f_out.close()
+  extract_stream(f, temp_dir+'/'+compressed_file+'.last')
   f.close()
   
   len_series = len(series)
